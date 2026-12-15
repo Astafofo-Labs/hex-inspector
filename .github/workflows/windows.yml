@@ -1,0 +1,39 @@
+name: Windows desktop build
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.2'
+          arch: win64_msvc2022_64
+      - name: Configure
+        run: cmake -S . -B build -G "Visual Studio 17 2022" -A x64
+      - name: Compile
+        run: cmake --build build --config Release --parallel
+      - name: Test
+        run: ctest --test-dir build -C Release --output-on-failure
+      - name: Collect application and Qt libraries
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path dist
+          Copy-Item build/Release/AstaHex.exe dist/
+          Copy-Item README.md, THIRD-PARTY.md dist/
+          Copy-Item -Recurse licenses dist/
+          Copy-Item -Recurse samples dist/
+          windeployqt --release --no-translations --no-compiler-runtime dist/AstaHex.exe
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          if (!(Test-Path dist/platforms/qwindows.dll)) { throw 'Missing Qt Windows plugin' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AstaHex-Windows-x64
+          path: dist/
+          if-no-files-found: error
